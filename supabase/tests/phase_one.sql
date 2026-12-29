@@ -1,0 +1,23 @@
+-- Run on an isolated development database. Test fixtures always roll back.
+begin;
+insert into auth.users(id) values('00000000-0000-4000-8000-000000000001'),('00000000-0000-4000-8000-000000000002');
+insert into public.gyms(name) values('Test gym');
+insert into public.profiles(id,name,gym,bio,goal,level,days,start_hour) select id,'Test',(select id from public.gyms where name='Test gym'),'','Strength','Intermediate',array[1],18 from auth.users where id in ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002');
+set local role authenticated; set local request.jwt.claim.sub='00000000-0000-4000-8000-000000000001';
+insert into public.profiles select * from public.profiles where id=auth.uid() on conflict(id) do update set name=excluded.name;
+insert into public.links(recipient) values('00000000-0000-4000-8000-000000000002');
+do $$ begin insert into public.activity(recipient,body) values('00000000-0000-4000-8000-000000000002','unauthorized'); raise exception 'unexpected access'; exception when insufficient_privilege then null; end $$;
+set local role authenticated; set local request.jwt.claim.sub='00000000-0000-4000-8000-000000000002';
+update public.links set accepted=true;
+insert into public.activity(recipient,body) values('00000000-0000-4000-8000-000000000001','test');
+set local role authenticated; set local request.jwt.claim.sub='00000000-0000-4000-8000-000000000001';
+insert into public.activity(recipient,body,scheduled) values('00000000-0000-4000-8000-000000000002','gym',now()+interval '1 day');
+set local request.jwt.claim.sub='00000000-0000-4000-8000-000000000002';
+update public.activity set status='accepted' where scheduled is not null;
+insert into public.push_devices(owner,token) values(auth.uid(),'ExpoPushToken[temporarytesttoken]') on conflict(owner) do update set owner=excluded.owner,token=excluded.token;
+set local request.jwt.claim.sub='00000000-0000-4000-8000-000000000001';
+do $$ begin if exists(select from public.push_devices) or not exists(select from public.activity where status='accepted') then raise exception 'visibility failed'; end if; end $$;
+insert into public.blocks(target) values('00000000-0000-4000-8000-000000000002');
+set local role authenticated; set local request.jwt.claim.sub='00000000-0000-4000-8000-000000000002';
+do $$ begin if exists(select from public.activity) then raise exception 'block failed'; end if; end $$;
+rollback;

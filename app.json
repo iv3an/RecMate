@@ -1,0 +1,16 @@
+{
+  "expo": {
+    "name": "RecMate",
+    "slug": "recmate",
+    "scheme": "recmate",
+    "icon": "./assets/recmate.png",
+    "userInterfaceStyle": "automatic",
+    "platforms": [
+      "ios",
+      "web"
+    ],
+    "plugins": [
+      "expo-sqlite"
+    ]
+  }
+}
